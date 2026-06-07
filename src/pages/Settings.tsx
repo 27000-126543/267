@@ -9,7 +9,7 @@ const { TabPane } = Tabs
 const { Option } = Select
 
 export default function Settings() {
-  const { currentUser, users, warningThresholds, updateWarningThreshold, updateUser } = useStore()
+  const { currentUser, users, warningThresholds, updateThreshold, fetchThresholds } = useStore()
   const [thresholdForm] = Form.useForm()
   const [profileForm] = Form.useForm()
 
@@ -19,6 +19,23 @@ export default function Settings() {
 
   const handleSaveThresholds = (values: any) => {
     message.success('预警阈值已更新')
+  }
+
+  const handleThresholdChange = async (id: string, value: number) => {
+    try {
+      await updateThreshold(id, { value })
+    } catch (e: any) {
+      message.error(e.message || '更新失败')
+    }
+  }
+
+  const handleToggleEnabled = async (id: string, enabled: boolean) => {
+    try {
+      await updateThreshold(id, { enabled })
+      message.success(enabled ? '已启用' : '已禁用')
+    } catch (e: any) {
+      message.error(e.message || '更新失败')
+    }
   }
 
   const thresholdColumns: ColumnsType<WarningThreshold & { key: string }> = [
@@ -39,7 +56,7 @@ export default function Settings() {
             min={0}
             max={record.unit === '%' ? 100 : record.unit === 'm' ? 10 : 50}
             value={value}
-            onChange={(v) => updateWarningThreshold(record.id, v)}
+            onChange={(v) => handleThresholdChange(record.id, v)}
             className="flex-1"
           />
           <span className="w-16 text-right font-medium text-primary-600">
@@ -67,11 +84,7 @@ export default function Settings() {
       render: (_, record) => (
         <Switch
           defaultChecked={record.enabled}
-          onChange={(checked) => {
-            // Toggle enabled state
-            const updated = { ...record, enabled: checked }
-            message.success(`${record.name} ${checked ? '已启用' : '已禁用'}`)
-          }}
+          onChange={(checked) => handleToggleEnabled(record.id, checked)}
         />
       ),
     },

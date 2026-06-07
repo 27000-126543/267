@@ -24,9 +24,10 @@ import { Button, Tag, Progress, Timeline, Card, Tabs, message, Modal, Form, Inpu
 
 const { Step } = Steps
 import { useStore } from '@/store/useStore'
-import { statusLabels, warningTypeLabels, generateMonitorData } from '@/data/mockData'
+import { statusLabels, warningTypeLabels } from '@/data/mockData'
 import dayjs from 'dayjs'
-import type { MonitorData } from '@/types'
+import type { MonitorData, Simulation as SimulationType } from '@/types'
+import { api } from '@/services/api'
 
 const { TabPane } = Tabs
 const { TextArea } = Input
@@ -45,35 +46,107 @@ const statusSteps = [
 export default function SimulationDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { simulations, simulationLogs, warnings, monitorData: initialMonitorData, updateWarning, currentUser } = useStore()
-  const simulation = simulations.find((s) => s.id === id)
-  const [monitorData, setMonitorData] = useState<MonitorData[]>(initialMonitorData)
+  const { simulations, socket, monitorData: storeMonitorData, startSimulation, stopSimulation, handleWarning, currentUser, fetchSimulationDetail } = useStore()
+  const [simulation, setSimulation] = useState<SimulationType | undefined>(simulations.find((s) => s.id === id))
+  const [monitorData, setMonitorData] = useState<MonitorData[]>(storeMonitorData)
+  const [simWarnings, setSimWarnings] = useState<any[]>([])
+  const [simLogs, setSimLogs] = useState<any[]>([])
   const [warningModalVisible, setWarningModalVisible] = useState(false)
   const [selectedWarning, setSelectedWarning] = useState<any>(null)
+  const [loading, setLoading] = useState(false)
   const [form] = Form.useForm()
 
-  const simWarnings = warnings.filter((w) => w.simulationId === id)
-  const simLogs = simulationLogs.filter((l) => l.simulationId === id)
+  useEffect(() => {
+    if (id) {
+      loadData()
+    }
+  }, [id])
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setMonitorData((prev) => {
-        const newData = [...prev.slice(1)]
-        const lastTime = prev[prev.length - 1]?.timestamp || '00:00'
-        newData.push({
-          timestamp: dayjs().format('HH:mm'),
-          sedimentConcentration: Array.from({ length: 10 }, () => 1 + Math.random() * 3),
-          erosionRate: Array.from({ length: 10 }, () => -0.5 + Math.random() * 1.5),
-          channelShift: 5 + Math.random() * 10,
-          waterDepth: Array.from({ length: 10 }, () => 5 + Math.random() * 15),
-          flowVelocity: Array.from({ length: 10 }, () => 1 + Math.random() * 3),
-        })
-        return newData
-      })
-    }, 3000)
+    const sim = simulations.find((s) => s.id === id)
+    if (sim) {
+      setSimulation(sim)
+    }
+  }, [simulations, id])
 
-    return () => clearInterval(interval)
-  }, [])
+  useEffect(() => {
+    setMonitorData(storeMonitorData)
+  }, [storeMonitorData])
+
+  useEffect(() => {
+    if (socket && id) {
+      socket.emit('simulation:subscribe', id)
+
+      const handleStatusUpdate = (data: any) => {
+        if (data.id === id) {
+          setSimulation((prev) => prev ? { ...prev, status: data.status, progress: data.progress } : undefined)
+        }
+      }
+
+      const handleMonitorData = (data: any) => {
+        if (data.simulationId === id) {
+          setMonitorData((prev) => {
+            const newData = [...prev, data.data]
+            if (newData.length > 100) newData.shift()
+            return newData
+          })
+        }
+      }
+
+      const handleNewWarning = (warning: any) => {
+        if (warning.simulationId === id) {
+          setSimWarnings((prev) => [warning, ...prev])
+        }
+      }
+
+      socket.on('simulation:update', handleStatusUpdate)
+      socket.on('monitor:data', handleMonitorData)
+      socket.on('warning:new', handleNewWarning)
+
+      return () => {
+        socket.off('simulation:update', handleStatusUpdate)
+        socket.off('monitor:data', handleMonitorData)
+        socket.off('warning:new', handleNewWarning)
+        socket.emit('simulation:unsubscribe', id)
+      }
+    }
+  }, [socket, id])
+
+  const loadData = async () => {
+    if (!id) return
+    try {
+      setLoading(true)
+      const data = await fetchSimulationDetail(id)
+      setSimulation(data.simulation)
+      setSimWarnings(data.warnings)
+      setSimLogs(data.logs)
+      setMonitorData(data.monitorData)
+    } catch (e) {
+      message.error('加载数据失败')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleStart = async () => {
+    if (!id) return
+    try {
+      await startSimulation(id)
+      message.success('模拟已启动')
+    } catch (e: any) {
+      message.error(e.message || '启动失败')
+    }
+  }
+
+  const handleStop = async () => {
+    if (!id) return
+    try {
+      await stopSimulation(id)
+      message.success('模拟已停止')
+    } catch (e: any) {
+      message.error(e.message || '停止失败')
+    }
+  }
 
   if (!simulation) {
     return (
@@ -174,15 +247,19 @@ export default function SimulationDetail() {
 
   const handleWarningReview = async (values: any) => {
     if (selectedWarning) {
-      updateWarning(selectedWarning.id, {
-        status: 'reviewed',
-        reviewComment: values.comment,
-        handlerId: currentUser?.id,
-        handledAt: dayjs().toISOString(),
-      })
-      message.success('预警复核完成')
-      setWarningModalVisible(false)
-      form.resetFields()
+      try {
+        await handleWarning(selectedWarning.id, {
+          status: 'reviewed',
+          reviewComment: values.comment,
+          applyAdjustment: values.action !== 'continue',
+        })
+        message.success('预警复核完成')
+        setWarningModalVisible(false)
+        form.resetFields()
+        loadData()
+      } catch (e: any) {
+        message.error(e.message || '处理失败')
+      }
     }
   }
 
@@ -218,15 +295,29 @@ export default function SimulationDetail() {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          {!['completed', 'error'].includes(simulation.status) && (
+          {simulation.status === 'pending' && (
+            <Button
+              type="primary"
+              icon={<Play className="w-4 h-4" />}
+              onClick={handleStart}
+              className="bg-accent-green hover:bg-accent-green/90"
+            >
+              开始模拟
+            </Button>
+          )}
+          {!['pending', 'completed', 'error'].includes(simulation.status) && (
             <>
-              <Button icon={<Pause className="w-4 h-4" />}>暂停</Button>
-              <Button icon={<Square className="w-4 h-4" />} danger>
+              <Button icon={<Pause className="w-4 h-4" />} disabled>暂停</Button>
+              <Button
+                icon={<Square className="w-4 h-4" />}
+                danger
+                onClick={handleStop}
+              >
                 终止
               </Button>
             </>
           )}
-          <Button icon={<RefreshCw className="w-4 h-4" />}>刷新</Button>
+          <Button icon={<RefreshCw className="w-4 h-4" />} onClick={loadData}>刷新</Button>
           <Button icon={<Download className="w-4 h-4" />}>导出数据</Button>
           <Button icon={<FileText className="w-4 h-4" />} type="primary" className="bg-primary-600">
             生成报告

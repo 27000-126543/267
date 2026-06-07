@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { CheckSquare, Clock, CheckCircle, XCircle, User, MessageSquare, FileText } from 'lucide-react'
-import { Table, Tag, Button, Tabs, Modal, Form, Input, message, Steps } from 'antd'
+import { Table, Tag, Button, Tabs, Modal, Form, Input, message, Steps, Spin } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useStore } from '@/store/useStore'
 import type { Approval } from '@/types'
@@ -11,21 +11,29 @@ const { TextArea } = Input
 const { Step } = Steps
 
 export default function Approvals() {
-  const { approvals, simulations, users, updateApproval } = useStore()
+  const { approvals, simulations, users, handleApproval, fetchApprovals, isLoading } = useStore()
   const [modalVisible, setModalVisible] = useState(false)
   const [selectedApproval, setSelectedApproval] = useState<Approval | null>(null)
   const [form] = Form.useForm()
 
-  const handleApprove = (values: any, status: 'approved' | 'rejected') => {
+  useEffect(() => {
+    fetchApprovals()
+  }, [fetchApprovals])
+
+  const handleApprove = async (values: any, status: 'approved' | 'rejected') => {
     if (selectedApproval) {
-      updateApproval(selectedApproval.id, {
-        status,
-        comment: values.comment,
-        approvedAt: dayjs().toISOString(),
-      })
-      message.success(status === 'approved' ? '审批通过' : '已退回')
-      setModalVisible(false)
-      form.resetFields()
+      try {
+        await handleApproval(selectedApproval.id, {
+          status,
+          comment: values.comment,
+        })
+        message.success(status === 'approved' ? '审批通过' : '已退回')
+        setModalVisible(false)
+        form.resetFields()
+        fetchApprovals()
+      } catch (e: any) {
+        message.error(e.message || '操作失败')
+      }
     }
   }
 

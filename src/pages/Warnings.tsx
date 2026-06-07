@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { AlertTriangle, CheckCircle, Clock, Filter, Search, MessageSquare, User } from 'lucide-react'
-import { Table, Tag, Button, Input, Select, Modal, Form, message } from 'antd'
+import { Table, Tag, Button, Input, Select, Modal, Form, message, Spin } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useStore } from '@/store/useStore'
 import type { Warning } from '@/types'
@@ -25,13 +25,17 @@ const levelLabels: Record<string, string> = {
 }
 
 export default function Warnings() {
-  const { warnings, simulations, updateWarning, currentUser } = useStore()
+  const { warnings, simulations, handleWarning, fetchWarnings, currentUser, isLoading } = useStore()
   const [searchText, setSearchText] = useState('')
   const [levelFilter, setLevelFilter] = useState<string>('all')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [modalVisible, setModalVisible] = useState(false)
   const [selectedWarning, setSelectedWarning] = useState<Warning | null>(null)
   const [form] = Form.useForm()
+
+  useEffect(() => {
+    fetchWarnings()
+  }, [fetchWarnings])
 
   const filteredWarnings = warnings.filter((w) => {
     const sim = simulations.find((s) => s.id === w.simulationId)
@@ -45,15 +49,18 @@ export default function Warnings() {
 
   const handleReview = async (values: any) => {
     if (selectedWarning) {
-      updateWarning(selectedWarning.id, {
-        status: values.action === 'resolve' ? 'resolved' : 'reviewed',
-        reviewComment: values.comment,
-        handlerId: currentUser?.id,
-        handledAt: dayjs().toISOString(),
-      })
-      message.success('预警处理完成')
-      setModalVisible(false)
-      form.resetFields()
+      try {
+        await handleWarning(selectedWarning.id, {
+          status: values.action === 'resolve' ? 'resolved' : 'reviewed',
+          reviewComment: values.comment,
+        })
+        message.success('预警处理完成')
+        setModalVisible(false)
+        form.resetFields()
+        fetchWarnings()
+      } catch (e: any) {
+        message.error(e.message || '处理失败')
+      }
     }
   }
 

@@ -11,9 +11,8 @@ import {
   Info,
 } from 'lucide-react'
 import { Button, Steps, Form, Input, Select, InputNumber, Upload as AntUpload, message, Card } from 'antd'
-import type { UploadProps } from 'antd'
+import type { UploadFile } from 'antd/es/upload/interface'
 import { useStore } from '@/store/useStore'
-import dayjs from 'dayjs'
 
 const { Step } = Steps
 const { Option } = Select
@@ -21,60 +20,49 @@ const { TextArea } = Input
 
 export default function NewSimulation() {
   const navigate = useNavigate()
-  const { addSimulation, currentUser } = useStore()
+  const { createSimulation, currentUser } = useStore()
   const [currentStep, setCurrentStep] = useState(0)
   const [form] = Form.useForm()
   const [loading, setLoading] = useState(false)
-
-  const uploadProps: UploadProps = {
-    beforeUpload: (file) => {
-      console.log('Uploading file:', file.name)
-      return false
-    },
-    onChange(info) {
-      if (info.file.status !== 'uploading') {
-        console.log(info.file, info.fileList)
-      }
-    },
-  }
+  const [terrainFile, setTerrainFile] = useState<UploadFile[]>([])
+  const [flowFile, setFlowFile] = useState<UploadFile[]>([])
+  const [sedimentFile, setSedimentFile] = useState<UploadFile[]>([])
 
   const handleSubmit = async () => {
     try {
       const values = await form.validateFields()
       setLoading(true)
-      
-      const newSimulation = {
-        id: `sim_${Date.now()}`,
-        name: values.name,
-        userId: currentUser?.id || 'u1',
-        status: 'pending' as const,
-        riverSection: values.riverSection,
-        startTime: '',
-        terrainFile: values.terrainFile?.[0]?.name || 'terrain.tif',
-        flowFile: values.flowFile?.[0]?.name || 'flow.xlsx',
-        sedimentFile: values.sedimentFile?.[0]?.name || 'sediment.csv',
-        parameters: {
-          simulationDuration: values.simulationDuration || 720,
-          timeStep: values.timeStep || 300,
-          gridResolution: values.gridResolution || 50,
-          sedimentLayers: values.sedimentLayers || 5,
-          turbulenceModel: values.turbulenceModel || 'k-epsilon',
-          roughnessCoefficient: values.roughnessCoefficient || 0.025,
-        },
-        progress: 0,
-        warningCount: 0,
-        createdAt: dayjs().toISOString(),
-        updatedAt: dayjs().toISOString(),
+
+      const formData = new FormData()
+      formData.append('name', values.name)
+      formData.append('riverSection', values.riverSection)
+      formData.append('description', values.description || '')
+      formData.append('userId', currentUser?.id || 'u1')
+      formData.append('simulationDuration', String(values.simulationDuration || 720))
+      formData.append('timeStep', String(values.timeStep || 300))
+      formData.append('gridResolution', String(values.gridResolution || 50))
+      formData.append('sedimentLayers', String(values.sedimentLayers || 5))
+      formData.append('turbulenceModel', values.turbulenceModel || 'k-epsilon')
+      formData.append('roughnessCoefficient', String(values.roughnessCoefficient || 0.025))
+
+      if (terrainFile[0]?.originFileObj) {
+        formData.append('terrain', terrainFile[0].originFileObj)
+      }
+      if (flowFile[0]?.originFileObj) {
+        formData.append('flow', flowFile[0].originFileObj)
+      }
+      if (sedimentFile[0]?.originFileObj) {
+        formData.append('sediment', sedimentFile[0].originFileObj)
       }
 
-      addSimulation(newSimulation)
+      const simulation = await createSimulation(formData)
       message.success('模拟任务创建成功！正在进行数据校验...')
-      
+
       setTimeout(() => {
         navigate('/simulations')
       }, 1500)
-    } catch (error) {
-      console.error('Form validation failed:', error)
+    } catch (error: any) {
+      message.error(error.message || '创建任务失败，请重试')
     } finally {
       setLoading(false)
     }
@@ -194,75 +182,78 @@ export default function NewSimulation() {
 
               <div className="grid grid-cols-1 gap-4">
                 <Card className="border-dashed hover:border-primary-400 transition-colors">
-                  <Form.Item
-                    name="terrainFile"
-                    label={
-                      <span className="flex items-center gap-2">
-                        <Layers className="w-4 h-4 text-primary-600" />
-                        河道地形文件
-                        <span className="text-red-500">*</span>
-                      </span>
-                    }
-                    rules={[{ required: true, message: '请上传河道地形文件' }]}
+                  <div className="mb-2">
+                    <span className="flex items-center gap-2 text-sm font-medium text-gray-700">
+                      <Layers className="w-4 h-4 text-primary-600" />
+                      河道地形文件
+                      <span className="text-red-500">*</span>
+                    </span>
+                  </div>
+                  <AntUpload.Dragger
+                    multiple={false}
+                    accept=".tif,.tiff,.dem,.asc"
+                    fileList={terrainFile}
+                    onChange={({ fileList }) => setTerrainFile(fileList)}
+                    beforeUpload={() => false}
                   >
-                    <AntUpload.Dragger {...uploadProps} multiple={false} accept=".tif,.tiff,.dem,.asc">
-                      <p className="ant-upload-drag-icon">
-                        <Upload className="w-10 h-10 text-primary-500 mx-auto" />
-                      </p>
-                      <p className="ant-upload-text text-base font-medium">点击或拖拽文件到此处上传</p>
-                      <p className="ant-upload-hint text-sm text-gray-400">
-                        支持 .tif, .tiff, .dem, .asc 格式，建议分辨率不低于 30m
-                      </p>
-                    </AntUpload.Dragger>
-                  </Form.Item>
+                    <p className="ant-upload-drag-icon">
+                      <Upload className="w-10 h-10 text-primary-500 mx-auto" />
+                    </p>
+                    <p className="ant-upload-text text-base font-medium">点击或拖拽文件到此处上传</p>
+                    <p className="ant-upload-hint text-sm text-gray-400">
+                      支持 .tif, .tiff, .dem, .asc 格式，建议分辨率不低于 30m
+                    </p>
+                  </AntUpload.Dragger>
                 </Card>
 
                 <Card className="border-dashed hover:border-primary-400 transition-colors">
-                  <Form.Item
-                    name="flowFile"
-                    label={
-                      <span className="flex items-center gap-2">
-                        <FileSpreadsheet className="w-4 h-4 text-accent-green" />
-                        流量序列文件
-                        <span className="text-red-500">*</span>
-                      </span>
-                    }
-                    rules={[{ required: true, message: '请上传流量序列文件' }]}
+                  <div className="mb-2">
+                    <span className="flex items-center gap-2 text-sm font-medium text-gray-700">
+                      <FileSpreadsheet className="w-4 h-4 text-accent-green" />
+                      流量序列文件
+                      <span className="text-red-500">*</span>
+                    </span>
+                  </div>
+                  <AntUpload.Dragger
+                    multiple={false}
+                    accept=".xlsx,.xls,.csv"
+                    fileList={flowFile}
+                    onChange={({ fileList }) => setFlowFile(fileList)}
+                    beforeUpload={() => false}
                   >
-                    <AntUpload.Dragger {...uploadProps} multiple={false} accept=".xlsx,.xls,.csv">
-                      <p className="ant-upload-drag-icon">
-                        <Upload className="w-10 h-10 text-accent-green mx-auto" />
-                      </p>
-                      <p className="ant-upload-text text-base font-medium">点击或拖拽文件到此处上传</p>
-                      <p className="ant-upload-hint text-sm text-gray-400">
-                        支持 .xlsx, .xls, .csv 格式，时间序列建议至少覆盖一个完整水文年
-                      </p>
-                    </AntUpload.Dragger>
-                  </Form.Item>
+                    <p className="ant-upload-drag-icon">
+                      <Upload className="w-10 h-10 text-accent-green mx-auto" />
+                    </p>
+                    <p className="ant-upload-text text-base font-medium">点击或拖拽文件到此处上传</p>
+                    <p className="ant-upload-hint text-sm text-gray-400">
+                      支持 .xlsx, .xls, .csv 格式，时间序列建议至少覆盖一个完整水文年
+                    </p>
+                  </AntUpload.Dragger>
                 </Card>
 
                 <Card className="border-dashed hover:border-primary-400 transition-colors">
-                  <Form.Item
-                    name="sedimentFile"
-                    label={
-                      <span className="flex items-center gap-2">
-                        <Info className="w-4 h-4 text-accent-orange" />
-                        泥沙级配文件
-                        <span className="text-red-500">*</span>
-                      </span>
-                    }
-                    rules={[{ required: true, message: '请上传泥沙级配文件' }]}
+                  <div className="mb-2">
+                    <span className="flex items-center gap-2 text-sm font-medium text-gray-700">
+                      <Info className="w-4 h-4 text-accent-orange" />
+                      泥沙级配文件
+                      <span className="text-red-500">*</span>
+                    </span>
+                  </div>
+                  <AntUpload.Dragger
+                    multiple={false}
+                    accept=".csv,.xlsx,.xls,.txt"
+                    fileList={sedimentFile}
+                    onChange={({ fileList }) => setSedimentFile(fileList)}
+                    beforeUpload={() => false}
                   >
-                    <AntUpload.Dragger {...uploadProps} multiple={false} accept=".csv,.xlsx,.xls,.txt">
-                      <p className="ant-upload-drag-icon">
-                        <Upload className="w-10 h-10 text-accent-orange mx-auto" />
-                      </p>
-                      <p className="ant-upload-text text-base font-medium">点击或拖拽文件到此处上传</p>
-                      <p className="ant-upload-hint text-sm text-gray-400">
-                        支持 .csv, .xlsx, .xls, .txt 格式，包含粒径分组和对应含量
-                      </p>
-                    </AntUpload.Dragger>
-                  </Form.Item>
+                    <p className="ant-upload-drag-icon">
+                      <Upload className="w-10 h-10 text-accent-orange mx-auto" />
+                    </p>
+                    <p className="ant-upload-text text-base font-medium">点击或拖拽文件到此处上传</p>
+                    <p className="ant-upload-hint text-sm text-gray-400">
+                      支持 .csv, .xlsx, .xls, .txt 格式，包含粒径分组和对应含量
+                    </p>
+                  </AntUpload.Dragger>
                 </Card>
               </div>
 
