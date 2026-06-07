@@ -251,7 +251,7 @@ export const useStore = create<AppState>((set, get) => ({
       return
     }
 
-    const socket = io('http://localhost:3001', {
+    const socket = io('http://localhost:3002', {
       transports: ['websocket', 'polling'],
     })
 

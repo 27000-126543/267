@@ -145,6 +145,7 @@ class Database {
         },
         progress: 100,
         warningCount: 5,
+        predictionAccuracy: 89.5,
         createdAt: now.subtract(1, 'day').toISOString(),
         updatedAt: now.subtract(2, 'hour').toISOString(),
       },
@@ -163,6 +164,21 @@ class Database {
         description: '局部冲淤速率超过安全阈值，可能影响堤防稳定',
         createdAt: now.subtract(20, 'minute').toISOString(),
       },
+      {
+        id: 'w002',
+        simulationId: 'sim002',
+        level: 'warning',
+        type: 'sediment_concentration',
+        location: '三门峡水库坝下10km处',
+        value: 2.8,
+        threshold: 2.5,
+        status: 'reviewed',
+        description: '含沙量略超阈值，已复核确认对堤防无影响',
+        reviewComment: '已复核，属正常汛前冲刷现象',
+        handlerId: 'u1',
+        createdAt: now.subtract(2, 'hour').toISOString(),
+        handledAt: now.subtract(1, 'hour').toISOString(),
+      },
     ]
 
     this.approvals = [
@@ -175,6 +191,15 @@ class Database {
         comment: '模拟结果合理，参数选择正确，数据质量良好',
         createdAt: now.subtract(1, 'hour').toISOString(),
         approvedAt: now.subtract(30, 'minute').toISOString(),
+      },
+      {
+        id: 'a002',
+        simulationId: 'sim001',
+        approverId: 'u2',
+        level: 1,
+        status: 'pending',
+        comment: '',
+        createdAt: now.subtract(5, 'minute').toISOString(),
       },
     ]
 
@@ -292,8 +317,13 @@ class Database {
     const completedSims = this.simulations.filter((s) => s.status === 'completed')
     let predictionAccuracy = 0
     if (completedSims.length > 0) {
-      const accuracies = completedSims.map((s) => s.predictionAccuracy || 70 + Math.random() * 20)
-      predictionAccuracy = Math.round((accuracies.reduce((a, b) => a + b, 0) / accuracies.length) * 10) / 10
+      const simsWithAccuracy = completedSims.filter((s) => s.predictionAccuracy !== undefined && s.predictionAccuracy !== null)
+      if (simsWithAccuracy.length > 0) {
+        const accuracies = simsWithAccuracy.map((s) => s.predictionAccuracy as number)
+        predictionAccuracy = Math.round((accuracies.reduce((a, b) => a + b, 0) / accuracies.length) * 10) / 10
+      } else {
+        predictionAccuracy = 75
+      }
     }
 
     let averageResponseTime = 0

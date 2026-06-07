@@ -106,7 +106,7 @@ export class RecommendationEngine {
       return {
         simulationId: sim.id,
         sedimentYield: avgSediment * 100,
-        predictionAccuracy: sim.predictionAccuracy || 70 + Math.random() * 20,
+        predictionAccuracy: sim.predictionAccuracy || 75,
         gateSettings: this.extractGateSettings(sim),
         avgErosionRate,
         maxChannelShift,

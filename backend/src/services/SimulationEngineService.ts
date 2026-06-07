@@ -383,7 +383,7 @@ export class SimulationEngineService {
     if (!sim) return
 
     const monitorData = db.getMonitorData(simulationId)
-    let predictionAccuracy = 75 + Math.random() * 15
+    let predictionAccuracy = 78
 
     if (monitorData.length > 0) {
       const ctx = this.simulationContext.get(simulationId)

@@ -10,7 +10,7 @@ import type {
   WarningThreshold,
 } from '@/types'
 
-const API_BASE = 'http://localhost:3001/api'
+const API_BASE = 'http://localhost:3002/api'
 
 interface ApiResponse<T> {
   success: boolean
